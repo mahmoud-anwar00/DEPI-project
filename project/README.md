@@ -1,0 +1,86 @@
+# Used Car Price Prediction
+
+This project predicts what a used car should sell for, based on things like its age, kilometres driven, engine size, fuel type and how many owners it has had. I used the `Car_details_v3.csv` dataset, which has about 8,100 used-car listings from India.
+
+It's a regression problem: the target is `selling_price`.
+
+The final model is an XGBoost regressor tuned with `RandomizedSearchCV`. I compared 8 algorithms with cross-validation first and XGBoost came out on top. On the test set it gets an R² of about 0.91, an MAE of about ₹70k and an RMSE of about ₹139k. The exact numbers are in `models/model_summary.pkl` and at the end of notebook 06.
+
+## Why this dataset
+
+I looked at four car-price datasets before picking one. The comparison is in `notebooks/01_data_understanding.ipynb`. In short, `Car_details_v3.csv` had the best mix of size (8,128 rows) and useful columns (engine, power, torque, mileage), so there was enough to work with for feature engineering and for explaining the model afterwards.
+
+## Project structure
+
+```
+project/
+├── data/
+│   └── Car_details_v3.csv
+├── notebooks/
+│   ├── 01_data_understanding.ipynb    # why this dataset, data quality checks
+│   ├── 02_eda.ipynb                   # exploring the data, outliers
+│   ├── 03_preprocessing.ipynb         # cleaning, feature engineering, pipeline
+│   ├── 04_model_comparison.ipynb      # 8 models, 5-fold CV
+│   ├── 05_hyperparameter_tuning.ipynb # RandomizedSearchCV on the best models
+│   └── 06_final_evaluation.ipynb      # test-set results, SHAP, saves the model
+├── models/
+│   ├── best_model.pkl                 # final pipeline (preprocessing + model)
+│   ├── model_summary.pkl              # final metrics and feature importances
+│   ├── shap_bundle.pkl                # SHAP values used by the app
+│   └── baseline_comparison.csv        # CV scores for all 8 models
+├── app/
+│   └── streamlit_app.py               # Streamlit app with 5 pages
+├── requirements.txt
+└── README.md
+```
+
+## Setup
+
+```bash
+cd project
+python3 -m venv .venv && source .venv/bin/activate   # optional
+pip install -r requirements.txt
+```
+
+## Running the notebooks
+
+Run them in order, 01 to 06. Each one uses files saved by the one before it (the baseline table from 04, the tuned model from 05, and so on).
+
+```bash
+cd project/notebooks
+jupyter notebook
+```
+
+Notebook 06 saves `best_model.pkl`, `model_summary.pkl` and `shap_bundle.pkl`, which are the three files the app needs.
+
+If you'd rather run everything without opening Jupyter:
+
+```bash
+cd project/notebooks
+for nb in 01_data_understanding 02_eda 03_preprocessing 04_model_comparison \
+          05_hyperparameter_tuning 06_final_evaluation; do
+  jupyter nbconvert --to notebook --execute --inplace "$nb.ipynb"
+done
+```
+
+## Running the app
+
+```bash
+cd project
+streamlit run app/streamlit_app.py
+```
+
+Then open the link Streamlit prints, usually `http://localhost:8501`.
+
+The app loads the model that's already saved in `models/`, so it doesn't retrain when it starts. If you change the data or the preprocessing, rerun the notebooks (at least 06) before launching it again.
+
+## Reproducibility
+
+- The train/test split always uses `random_state=42`.
+- Imputing, scaling and encoding all happen inside one scikit-learn pipeline, so they're only fit on the training data and nothing leaks in from the test set. The notebooks and the app use that same pipeline.
+- I only evaluate on the test set once, in notebook 06, after the model and its hyperparameters were already chosen using cross-validation in notebooks 04 and 05.
+
+## Limitations
+
+- The data is scraped Indian used-car listings. The model is most reliable for ordinary petrol or diesel manual cars like the ones that dominate that market. It's less reliable for rare brands, automatics and very expensive cars, because there aren't many of them in the training data.
+- The `mileage` column mixes two units (kmpl for petrol and diesel, km/kg for CNG and LPG) and I couldn't separate them cleanly. This adds a bit of noise for the small number of CNG/LPG cars.
